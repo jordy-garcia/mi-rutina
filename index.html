@@ -114,6 +114,19 @@ svg .arrow{fill:var(--t,var(--a))}
 .key::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muscle);margin-right:5px}
 .big{font:700 56px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--t,var(--a))}
 .pfoot{display:flex;flex-direction:column;gap:8px}
+.rest{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:240px}
+.ring{position:relative;width:min(100%,280px);aspect-ratio:1;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke:var(--t,var(--a));stroke-width:7;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset .25s linear}
+.ring circle.track{stroke:var(--line);stroke-dasharray:none}
+.ring>div{position:relative}
+.ring .big{font-size:88px;color:var(--ink)}
+.upnext{background:var(--card);border-radius:18px;padding:12px;text-align:left;flex:none}
+.upnext>p{margin-bottom:6px;font-weight:600}
+.upnext>div{display:flex;gap:12px;align-items:center}
+.mini{width:112px;height:112px;flex:none;background:var(--bg);border-radius:12px}
+.mini svg{width:100%;height:100%}
+@media (prefers-reduced-motion:reduce){.ring circle{transition:none}}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sync{font-size:12px;color:var(--muted);text-align:center;margin-top:16px}
 </style>
@@ -451,7 +464,7 @@ function tick(now){
     if(still){ if(!el.firstChild.childElementCount) el.firstChild.innerHTML = peak(name); return; }
     const f = frame(name, Math.max(0, now-animT0)/1000);
     el.firstChild.innerHTML = f.svg;
-    el.querySelector('.phase').textContent = f.word;
+    const word = el.querySelector('.phase'); if(word) word.textContent = f.word;
   });
   requestAnimationFrame(tick);
 }
@@ -636,11 +649,19 @@ function toggleTimer(){
 }
 function showRest(secs){
   const s = run.steps[run.i];
+  let total = secs;
   animT0 = performance.now(); saveRun();
-  frameHtml(`<p class="muted">Descanso</p><div class="big" id="big">${clock(secs)}</div>
-      <p class="muted">Sigue: ${s.label}</p><h2>${s.name}</h2>${stage(s.anim)}`,
-    `<button class="btn wide" data-more>+15 segundos</button><button class="btn main" data-go>Continuar</button>`);
-  cd = countdown(secs, v => { $('big').textContent = clock(v); }, showStep);
+  frameHtml(`<div class="rest"><div class="ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="54"/><circle id="arc" cx="60" cy="60" r="54" pathLength="100"/></svg>
+        <div><h2>Descanso</h2><div class="big" id="big">${clock(secs)}</div></div></div></div>
+      <div class="upnext"><p class="muted small">Siguiente ejercicio</p><div>
+        <div class="mini" data-anim="${s.anim}"><svg viewBox="0 -22 200 222" aria-hidden="true"></svg></div>
+        <div><h3>${s.name}</h3><p>${s.secs ? clock(s.secs) : s.reps}${!s.secs && /^\d+$/.test(s.reps) ? ' repeticiones' : ''}</p><p class="muted small">${s.label}</p></div></div></div>`,
+    `<div class="pair"><button class="btn" data-more>+15 segundos</button><button class="btn" data-go>Saltar descanso</button></div>`);
+  const draw_ = left => { $('big').textContent = clock(left); $('arc').style.strokeDashoffset = 100 - Math.min(1, left/total)*100; };
+  cd = countdown(secs, draw_, showStep);
+  const add = cd.add;
+  cd.add = n => { total += n; add(n); };
 }
 function next(skip){
   const s = run.steps[run.i];
