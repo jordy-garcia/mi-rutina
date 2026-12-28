@@ -114,7 +114,7 @@ svg .arrow{fill:var(--t,var(--a))}
 .key::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muscle);margin-right:5px}
 .big{font:700 56px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--t,var(--a))}
 .pfoot{display:flex;flex-direction:column;gap:8px}
-.rest{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:240px}
+.restbox{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:240px}
 .ring{position:relative;width:min(100%,280px);aspect-ratio:1;display:grid;place-items:center}
 .ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke:var(--t,var(--a));stroke-width:7;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset .25s linear}
@@ -174,12 +174,10 @@ const CAT = [
   X('curl21','Curl 21 de bíceps','Brazos',3,'21','7 de media subida abajo, 7 de media subida arriba y 7 completas. Sin pausa entre tandas.','curl21')
 ];
 const BICI = X('bici','Bici estática','Calentamiento',1,'15 minutos','Pedalea a un ritmo cómodo para calentar.','bike');
-const CIRC = [['marcha','40 segundos'],['sent-goblet','15'],['press-pecho','12'],['curl-bi','12']];
-const CIRCUITO = X('circuito','Circuito final','Circuito',3,'1 vuelta por serie','Marcha 40 s, goblet 15, press 12 y curl 12, sin descanso. Se hace una vez al final de cada serie.','march');
-const ALL = [BICI,...CAT,CIRCUITO];
+const ALL = [BICI,...CAT];
 const ex = id => ALL.find(e => e.id === id);
-const FA = ['press-pecho','aperturas','elev-lat','curl-bi','curl-mart','ext-tri'];
-const FB = ['sent-goblet','sent-sumo','press-hombro','elev-front','curl-conc','ext-uni'];
+const FA = ['press-pecho','aperturas','elev-lat','curl-bi','curl-mart','ext-tri','sent-goblet','marcha'];
+const FB = ['sent-goblet','sent-sumo','press-hombro','elev-front','curl-conc','ext-uni','marcha'];
 const DEF = {lun:FA,mar:FB,mie:FA,jue:FB,vie:FA};
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
@@ -199,16 +197,20 @@ const store = {
   get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
-const PLAN_V = 2;
+const PLAN_V = 3;
+// v2 traía un circuito final aparte: los días sin personalizar pasan a la lista nueva, los demás se respetan
+const OLD = {A:'press-pecho,aperturas,elev-lat,curl-bi,curl-mart,ext-tri', B:'sent-goblet,sent-sumo,press-hombro,elev-front,curl-conc,ext-uni'};
+const migrate = plan => plan.v === PLAN_V ? plan : {u:plan.u, v:PLAN_V, p:plan.v !== 2 ? DEF :
+  Object.fromEntries(DAYS.map(({k,t}) => [k, !plan.p[k] || plan.p[k].join() === OLD[t] ? DEF[k] : plan.p[k]]))};
 let st = store.get(KEY) || {days:{}, plan:{u:0, v:PLAN_V, p:DEF}};
-if(st.plan.v !== PLAN_V){ st.plan = {u:Date.now(), v:PLAN_V, p:DEF}; store.set(KEY, st); }
+if(st.plan.v !== PLAN_V){ st.plan = {...migrate(st.plan), u:Date.now()}; store.set(KEY, st); }
 const planFor = k => (st.plan.p[k] || DEF[k]).filter(id => CAT.some(c => c.id === id));
 const dayKeyOf = date => DAYS[isWork(parse(date)) ? wIdx(parse(date)) : 0];
 const rec = date => st.days[date] || {c:{}, d:false, u:0};
 const idsFor = date => {
   const r = st.days[date];
   if(r && r.d && r.ids) return r.ids.filter(ex);
-  return ['bici', ...planFor(dayKeyOf(date).k), 'circuito'];
+  return ['bici', ...planFor(dayKeyOf(date).k)];
 };
 const status = date => { const r = st.days[date]; if(!r) return ''; return r.d ? 'full' : Object.keys(r.c||{}).length ? 'part' : ''; };
 const typeOf = date => (st.days[date] && st.days[date].t) || dayKeyOf(date).t;
@@ -283,7 +285,7 @@ function restore(data){
   Object.entries(data.days).forEach(([d,r]) => {
     if(/^\d{4}-\d\d-\d\d$/.test(d) && r && typeof r.u === 'number' && (!st.days[d] || r.u > st.days[d].u)) st.days[d] = r;
   });
-  if(data.plan.v === PLAN_V && data.plan.u > st.plan.u) st.plan = data.plan;
+  if(data.plan.v >= 2 && data.plan.v <= PLAN_V && data.plan.u > st.plan.u) st.plan = migrate(data.plan);
   store.set(KEY, st);
 }
 
@@ -473,7 +475,7 @@ const stage = name => `<div class="stage" data-anim="${name}"><svg viewBox="0 -2
 /* ---------- vistas ---------- */
 let view = 'hoy', sel = today(), month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), grp = 'Todos';
 const $ = id => document.getElementById(id);
-const repsText = e => e.id === 'bici' || e.id === 'circuito' ? e.r : `${e.s} series × ${e.r}`;
+const repsText = e => /^\d+$/.test(e.r) ? e.r + ' repeticiones' : e.r;
 
 function list(date){
   const r = rec(date), editable = date <= today();
@@ -485,12 +487,12 @@ function list(date){
   const ids = idsFor(date);
   const group = (title, f) => { const g = ids.filter(f); return g.length ? `<div class="card"><h3>${title}</h3>${g.map(row).join('')}</div>` : ''; };
   return group('Calentamiento', i => i === 'bici')
-    + group('Fuerza ' + typeOf(date) + ' · 3 series', i => i !== 'bici');
+    + group('Fuerza ' + typeOf(date) + ' · 3 vueltas', i => i !== 'bici');
 }
 
 function actions(date){
   if(date > today()) return '<p class="muted small" style="margin-top:8px">Este día todavía no llega. Puedes revisar lo que toca.</p>';
-  const r = rec(date), isToday = date === today(), s = store.get(KEY+'-series');
+  const r = rec(date), isToday = date === today(), s = store.get(KEY+'-vueltas');
   const resume = s && s.date === date;
   return `<div class="stack">
     ${isToday ? `<button class="btn main" data-start>${resume ? 'Continuar rutina' : r.d ? 'Repetir rutina' : 'Iniciar rutina'}</button>` : ''}
@@ -576,20 +578,14 @@ let run = null, timer = null, audio = null, wake = null;
 function buildSteps(date){
   const ids = idsFor(date), steps = [];
   if(ids.includes('bici')) steps.push({id:'bici', anim:BICI.anim, name:BICI.name, note:BICI.note, secs:900, label:'Calentamiento'});
-  const main = ids.filter(id => id !== 'bici' && id !== 'circuito');
-  const circ = ids.includes('circuito');
-  for(let r=1;r<=3;r++){
-    const serie = `Serie ${r} de 3`;
-    main.forEach((id,i) => { const e = ex(id);
-      steps.push({id, anim:e.anim, name:e.name, note:e.note, reps:e.r, secs:e.r.includes('segundos')?parseInt(e.r):0, label:`${serie} · ${i+1} de ${main.length + (circ?1:0)}`, rest:45}); });
-    if(circ) CIRC.forEach(([cid,reps],i) => { const c = ex(cid);
-      steps.push({id:'circuito', anim:c.anim, name:c.name, note:c.note, reps, secs:parseInt(reps)===40?40:0, label:`${serie} · circuito final, ${i+1} de 4`, rest:i===3 ? 30 : 0}); });
-  }
+  const main = ids.filter(id => id !== 'bici');
+  for(let r=1;r<=3;r++) main.forEach((id,i) => { const e = ex(id);
+    steps.push({id, anim:e.anim, name:e.name, note:e.note, reps:e.r, secs:e.r.includes('segundos')?parseInt(e.r):0, label:`Vuelta ${r} de 3 · ${i+1} de ${main.length}`, rest:45}); });
   if(steps.length) steps[steps.length-1].rest = 0;
   return steps;
 }
 function startRun(){
-  const date = today(), saved = store.get(KEY+'-series');
+  const date = today(), saved = store.get(KEY+'-vueltas');
   const steps = buildSteps(date);
   const s = saved && saved.date === date && saved.i < steps.length ? saved : {date, i:0, skipped:[], t0:Date.now()};
   run = {...s, steps};
@@ -597,7 +593,7 @@ function startRun(){
   $('player').hidden = false;
   showStep();
 }
-function saveRun(){ store.set(KEY+'-series', run && {date:run.date, i:run.i, skipped:run.skipped, t0:run.t0}); }
+function saveRun(){ store.set(KEY+'-vueltas', run && {date:run.date, i:run.i, skipped:run.skipped, t0:run.t0}); }
 async function keepAwake(){ try{ wake = await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange', () => { if(!document.hidden && run) keepAwake(); });
 function beep(){
@@ -651,7 +647,7 @@ function showRest(secs){
   const s = run.steps[run.i];
   let total = secs;
   animT0 = performance.now(); saveRun();
-  frameHtml(`<div class="rest"><div class="ring">
+  frameHtml(`<div class="restbox"><div class="ring">
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="54"/><circle id="arc" cx="60" cy="60" r="54" pathLength="100"/></svg>
         <div><h2>Descanso</h2><div class="big" id="big">${clock(secs)}</div></div></div></div>
       <div class="upnext"><p class="muted small">Siguiente ejercicio</p><div>
@@ -679,7 +675,7 @@ function finish(){
   const ids = idsFor(date), n = ids.filter(i => rec(date).c[i]).length;
   if(n === ids.length && !rec(date).d) change(date, r => setDone(r, date, true));
   const done = rec(date).d;
-  store.set(KEY+'-series', null);
+  store.set(KEY+'-vueltas', null);
   $('player').innerHTML = `<div class="pbody" style="justify-content:center">
       <div class="big">${done ? '¡Rutina hecha!' : 'Terminaste'}</div>
       <p>${n} de ${ids.length} ejercicios en ${mins} min.</p>
