@@ -38,7 +38,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--a);outline-offs
 .muted{color:var(--muted)}.small{font-size:14px}
 main{height:100%;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px);max-width:520px;margin:0 auto}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
-nav button{flex:1;border:0;background:none;color:var(--muted);padding:10px 0;font-weight:600;border-radius:10px}
+nav button{flex:1;font-size:15px;border:0;background:none;color:var(--muted);padding:10px 0;font-weight:600;border-radius:10px}
 nav button[aria-current="page"]{color:var(--ink);background:var(--bg)}
 .tA{--t:var(--a)}.tB{--t:var(--b)}
 .card{background:var(--card);border-radius:16px;padding:2px 14px;margin-top:12px}
@@ -95,6 +95,22 @@ svg .arrow{fill:var(--t,var(--a))}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .stats div{background:var(--card);border-radius:14px;padding:10px 14px}
 .stats b{font:700 32px var(--display);display:block;line-height:1.1}
+/* progreso */
+.card>.sub{padding-bottom:10px}
+.weeks{position:relative;display:flex;gap:2px;height:180px;border-bottom:1px solid var(--line)}
+.weeks .goal{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);pointer-events:none}
+.weeks button{position:relative;flex:1;min-width:0;border:0;background:none;padding:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.weeks b{font:700 18px/22px var(--display)}
+.weeks i{display:block;width:min(24px,70%);background:var(--a);border-radius:4px 4px 0 0}
+.weeks button[aria-pressed="true"]{background:var(--bg);border-radius:8px 8px 0 0}
+.weeks button:disabled{cursor:default}
+.wlab{display:flex;gap:2px;font-size:11px;color:var(--muted);text-align:center;padding-top:4px}
+.wlab span{flex:1;min-width:0;line-height:1.2}
+.weekinfo{padding:10px 0 14px}
+.meter{padding:10px 0;border-top:1px solid var(--line)}
+.meter:first-of-type{border-top:0}
+.meter>div:first-child{display:flex;justify-content:space-between;gap:8px}
+.meter .cap{text-transform:capitalize;font-weight:600}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 .chips .btn{padding:6px 12px;font-size:14px}
 .days{display:flex;gap:4px;margin-top:8px}
@@ -136,6 +152,7 @@ svg .arrow{fill:var(--t,var(--a))}
 <nav>
   <button data-view="hoy">Rutina</button>
   <button data-view="cal">Calendario</button>
+  <button data-view="pro">Progreso</button>
   <button data-view="cat">Ejercicios</button>
 </nav>
 <div class="layer" id="player" hidden></div>
@@ -514,6 +531,19 @@ function viewHoy(){
   return `<div class="t${t}"><div class="hero"><p class="muted">${when}</p><h1>Fuerza ${t}</h1><p class="muted">${msg}</p></div>${head_}${actions(sel)}${list(sel)}</div>`;
 }
 
+// primer día con algo registrado; antes de eso no se cuenta nada como faltado
+const firstDay = () => Object.keys(st.days).filter(d => d <= today() && status(d)).sort()[0];
+// racha: días hábiles seguidos (el fin de semana suma pero no la rompe; hoy pendiente tampoco)
+function streaks(){
+  const first = firstDay(), end = today();
+  let now = 0, best = 0;
+  if(first) for(let d = parse(first); iso(d) <= end; d = addDays(d,1)){
+    if(status(iso(d)) === 'full') best = Math.max(best, ++now);
+    else if(isWork(d) && iso(d) !== end) now = 0;
+  }
+  return {now, best};
+}
+
 function viewCal(){
   const y = month.getFullYear(), m = month.getMonth(), n = new Date(y,m+1,0).getDate();
   let cells = ['L','M','M','J','V','S','D'].map(x => `<span class="h">${x}</span>`).join('') + '<span></span>'.repeat(wIdx(month));
@@ -524,13 +554,7 @@ function viewCal(){
     if(w) work++;
     cells += `<button class="t${typeOf(date)} ${s} ${w?'':'rest'} ${date===today()?'today':''}" data-cal="${date}" aria-pressed="${date===sel}" aria-label="${longDate(date)}${s==='full'?', hecha':s==='part'?', a medias':''}">${i}</button>`;
   }
-  // racha: días hábiles seguidos hasta hoy (hoy pendiente no la rompe)
-  let streak = 0, d = new Date();
-  for(let i=0;i<1500;i++, d = addDays(d,-1)){
-    const s = status(iso(d));
-    if(s === 'full') streak++;
-    else if(isWork(d) && i>0) break;
-  }
+  const streak = streaks().now;
   const t = typeOf(sel);
   return `<div class="monthbar"><button class="btn" data-month="-1" aria-label="Mes anterior">‹</button><h2>${MONTHS[m]} ${y}</h2><button class="btn" data-month="1" aria-label="Mes siguiente">›</button></div>
     <div class="cal">${cells}</div>
@@ -543,6 +567,59 @@ function viewCal(){
       <div class="pair" style="padding-bottom:12px"><button class="btn" data-export>Guardar copia</button>
       <button class="btn" data-import>Restaurar copia</button></div>
       <p class="pad small" id="backup-msg" role="status">${backupMsg}</p></div>`;
+}
+
+const WEEKS = 8;
+let weekSel = null;
+const shortDate = d => d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0,3);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+function viewPro(){
+  const first = firstDay(), end = today();
+  if(!first) return `<h1>Progreso</h1><div class="card"><p class="pad">Todavía no hay días registrados. Cuando marques tu primera rutina como hecha, aquí verás tus gráficas.</p></div>
+    <button class="btn main" data-view="hoy" style="margin-top:12px">Ir a la rutina</button>`;
+
+  // recorre cada día desde el primero; "due" son los días hábiles que ya tocaban
+  let total = 0, due = 0, met = 0;
+  const months = {}, wdays = DAYS.map(() => ({done:0, due:0}));
+  for(let d = parse(first); iso(d) <= end; d = addDays(d,1)){
+    const date = iso(d), full = status(date) === 'full';
+    const mo = months[date.slice(0,7)] = months[date.slice(0,7)] || {done:0, due:0};
+    if(full){ total++; mo.done++; }
+    if(isWork(d) && (full || date !== end)){
+      due++; mo.due++; wdays[wIdx(d)].due++;
+      if(full){ met++; wdays[wIdx(d)].done++; }
+    }
+  }
+
+  const monday = d => addDays(d, -wIdx(d)), thisWeek = monday(parse(end));
+  let start = addDays(thisWeek, -7*(WEEKS-1));
+  if(iso(start) < iso(monday(parse(first)))) start = monday(parse(first));
+  const weeks = Array.from({length:WEEKS}, (_,i) => {
+    const mon = addDays(start, i*7), days = Array.from({length:7}, (_,j) => iso(addDays(mon,j)));
+    return {key:iso(mon), mon, future:iso(mon) > end,
+      full:days.filter(x => x <= end && status(x) === 'full'), part:days.filter(x => x <= end && status(x) === 'part')};
+  });
+  const cur = weeks.find(w => w.key === weekSel && !w.future) || weeks.find(w => w.key === iso(thisWeek));
+  const top = Math.max(5, ...weeks.map(w => w.full.length)), unit = 150/top;   // px por día
+  const range = w => shortDate(w.mon) + ' al ' + shortDate(addDays(w.mon,6));
+  const count = w => plural(w.full.length,'día hecho','días hechos') + (w.part.length ? ` y ${w.part.length} a medias` : '');
+  const bars = weeks.map(w => w.future ? '<button disabled aria-hidden="true"></button>' :
+    `<button data-week="${w.key}" aria-pressed="${w === cur}" aria-label="Semana del ${range(w)}: ${count(w)}"><b>${w.full.length}</b><i style="height:${w.full.length*unit}px"></i></button>`).join('');
+  const names = ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+  const meter = (label, m) => `<div class="meter"><div><span class="cap">${label}</span><span class="muted">${m.due ? `${m.done} de ${m.due}` : m.done ? plural(m.done,'día','días') : 'Sin datos'}</span></div>
+    <div class="bar"><i style="width:${m.due ? Math.min(100, m.done/m.due*100) : m.done ? 100 : 0}%"></i></div></div>`;
+  const s = streaks();
+  return `<h1>Progreso</h1><p class="muted">Desde el ${longDate(first)} de ${first.slice(0,4)}</p>
+    <div class="stats"><div><b>${total}</b>${total === 1 ? 'día hecho' : 'días hechos'} en total</div>
+      <div><b>${due ? Math.round(met/due*100) + '%' : '–'}</b>de los días que tocaban</div>
+      <div><b>${s.now}</b>${s.now === 1 ? 'día' : 'días'} de racha</div>
+      <div><b>${s.best}</b>${s.best === 1 ? 'día' : 'días'} en tu mejor racha</div></div>
+    <div class="card"><h3>Días hechos por semana</h3><p class="muted small sub">La línea punteada es la meta: 5 días. Toca una semana para ver el detalle.</p>
+      <div class="weeks">${bars}<span class="goal" style="bottom:${5*unit}px"></span></div>
+      <div class="wlab" aria-hidden="true">${weeks.map(w => `<span>${shortDate(w.mon).replace(' ','<br>')}</span>`).join('')}</div>
+      <p class="weekinfo" role="status"><b>${range(cur)}:</b> ${count(cur)}${cur.full.length ? ` (${cur.full.map(x => names[wIdx(parse(x))]).join(', ')})` : ''}.</p></div>
+    <div class="card"><h3>Por mes</h3>${Object.keys(months).sort().reverse().slice(0,6).map(k => meter(MONTHS[Number(k.slice(5))-1] + ' ' + k.slice(0,4), months[k])).join('')}</div>
+    <div class="card"><h3>Qué días cumples más</h3>${DAYS.map((d,i) => meter(d.n, wdays[i])).join('')}</div>`;
 }
 
 function viewCat(){
@@ -558,7 +635,7 @@ function viewCat(){
 
 function render(){
   const main = $('main'), y = main.scrollTop, f = document.activeElement && document.activeElement.id;
-  main.innerHTML = view === 'hoy' ? viewHoy() : view === 'cal' ? viewCal() : viewCat();
+  main.innerHTML = view === 'hoy' ? viewHoy() : view === 'cal' ? viewCal() : view === 'pro' ? viewPro() : viewCat();
   main.scrollTop = y;
   if(f && $(f)) $(f).focus({preventScroll:true});
   document.querySelectorAll('nav button').forEach(b => b.dataset.view === view ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
@@ -703,6 +780,7 @@ document.addEventListener('click', ev => {
   else if(d.date){ sel = d.date; render(); }
   else if(d.cal){ sel = d.cal; render(); }
   else if(d.month){ month = new Date(month.getFullYear(), month.getMonth()+Number(d.month), 1); render(); }
+  else if(d.week){ weekSel = d.week; render(); }
   else if(d.grp){ grp = d.grp; render(); }
   else if(d.tog){
     const [k,id] = d.tog.split('|'), p = planFor(k).slice(), i = p.indexOf(id);
