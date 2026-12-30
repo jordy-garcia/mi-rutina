@@ -111,6 +111,7 @@ svg .arrow{fill:var(--t,var(--a))}
 .meter:first-of-type{border-top:0}
 .meter>div:first-child{display:flex;justify-content:space-between;gap:8px}
 .meter .cap{text-transform:capitalize;font-weight:600}
+.perfil{margin-bottom:14px}.perfil .btn{padding:7px 0}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 .chips .btn{padding:6px 12px;font-size:14px}
 .days{display:flex;gap:4px;margin-top:8px}
@@ -160,13 +161,19 @@ svg .arrow{fill:var(--t,var(--a))}
 
 <script>
 'use strict';
+/* ---------- perfil ---------- */
+// cada perfil guarda lo suyo en una llave aparte; el de hombre conserva la llave original
+const PERFIL_KEY = 'rutina-perfil';
+const PERFIL = (() => { try{ return localStorage.getItem(PERFIL_KEY) === 'mujer' ? 'mujer' : 'hombre'; }catch(e){ return 'hombre'; } })();
+const MUJER = PERFIL === 'mujer';
+
 /* ---------- datos ---------- */
 const DAYS = [
   {k:'lun',n:'Lunes',s:'Lun',t:'A'},{k:'mar',n:'Martes',s:'Mar',t:'B'},{k:'mie',n:'Miércoles',s:'Mié',t:'A'},
   {k:'jue',n:'Jueves',s:'Jue',t:'B'},{k:'vie',n:'Viernes',s:'Vie',t:'A'}
 ];
 const X = (id,name,g,s,r,note,anim) => ({id,name,g,s,r,note,anim});
-const CAT = [
+const BASE = [
   X('press-pecho','Press de pecho de pie','Pecho',3,'15','Mancuernas a la altura del pecho; empuja al frente y regresa en 3 segundos.','press'),
   X('press-alt','Press de pecho alterno de pie','Pecho',3,'12 por lado','Una mano a la vez, sin arquear la espalda.','pressAlt'),
   X('press-hombro','Press de hombros de pie','Hombros',3,'12','Mancuernas a la altura de las orejas; abdomen firme.','shoulder'),
@@ -190,12 +197,26 @@ const CAT = [
   X('giros','Giros de torso con mancuerna','Core',3,'15 por lado','Pies firmes, giro suave sin mover la cadera.','twist'),
   X('curl21','Curl 21 de bíceps','Brazos',3,'21','7 de media subida abajo, 7 de media subida arriba y 7 completas. Sin pausa entre tandas.','curl21')
 ];
+// sólo en el perfil de mujer: ejercicios de glúteo, repeticiones propias y mancuernas que usa cada uno (m)
+const GLUTEO = [
+  X('peso-rumano','Peso muerto rumano','Glúteos',3,'12','Rodillas apenas flexionadas. Lleva la cadera atrás con la espalda recta y las mancuernas pegadas a las piernas; sube apretando glúteos.','rdl'),
+  X('puente','Puente de glúteo','Glúteos',3,'15','Acostada boca arriba, mancuerna sobre la cadera. Empuja con los talones y aprieta glúteos 1 segundo arriba.','bridge'),
+  X('patada','Patada de glúteo de pie','Glúteos',3,'15 por pierna','Apóyate en la pared. Lleva la pierna atrás sin arquear la espalda y aprieta el glúteo.','kick'),
+  X('abduccion','Elevación lateral de pierna','Glúteos',3,'15 por pierna','De pie, apóyate en la pared si lo necesitas. Sube la pierna de lado sin inclinar el torso.','abduct')
+];
+const AJUSTE = {
+  'sent-goblet':{r:'12', m:'1 mancuerna'}, 'peso-rumano':{m:'2 mancuernas'}, 'desp-rev':{m:'2 mancuernas'}, 'sent-sumo':{m:'1 mancuerna'},
+  'puente':{m:'1 mancuerna'}, 'curl-bi':{m:'2 mancuernas'}, 'press-hombro':{r:'10', m:'2 mancuernas'}, 'curl-mart':{m:'2 mancuernas'},
+  'ext-tri':{m:'1 mancuerna, con ambas manos'}, 'patada':{m:'sin peso'}, 'abduccion':{m:'sin peso'}, 'talones':{m:'2 mancuernas'}
+};
+const CAT = MUJER ? [...GLUTEO, ...BASE].map(e => ({...e, ...AJUSTE[e.id]})) : BASE;
 const BICI = X('bici','Bici estática','Calentamiento',1,'15 minutos','Pedalea a un ritmo cómodo para calentar.','bike');
 const ALL = [BICI,...CAT];
 const ex = id => ALL.find(e => e.id === id);
-const FA = ['press-pecho','aperturas','elev-lat','curl-bi','curl-mart','ext-tri','sent-goblet','marcha'];
-const FB = ['sent-goblet','sent-sumo','press-hombro','elev-front','curl-conc','ext-uni','marcha'];
+const FA = MUJER ? ['sent-goblet','peso-rumano','desp-rev','sent-sumo','puente'] : ['press-pecho','aperturas','elev-lat','curl-bi','curl-mart','ext-tri','sent-goblet','marcha'];
+const FB = MUJER ? ['curl-bi','press-hombro','curl-mart','ext-tri','patada','abduccion'] : ['sent-goblet','sent-sumo','press-hombro','elev-front','curl-conc','ext-uni','marcha'];
 const DEF = {lun:FA,mar:FB,mie:FA,jue:FB,vie:FA};
+const NOMBRE = MUJER ? {A:'Piernas y glúteos', B:'Brazos y glúteos'} : {A:'Fuerza A', B:'Fuerza B'};
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
 /* ---------- fechas ---------- */
@@ -209,7 +230,7 @@ const longDate = s => { const d = parse(s); return ['lunes','martes','miércoles
 const today = () => iso(new Date());
 
 /* ---------- estado y guardado ---------- */
-const KEY = 'rutina-diaria-v2';
+const KEY = MUJER ? 'rutina-diaria-mujer' : 'rutina-diaria-v2';
 const store = {
   get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
@@ -231,6 +252,10 @@ const idsFor = date => {
 };
 const status = date => { const r = st.days[date]; if(!r) return ''; return r.d ? 'full' : Object.keys(r.c||{}).length ? 'part' : ''; };
 const typeOf = date => (st.days[date] && st.days[date].t) || dayKeyOf(date).t;
+
+// peso del día: en el perfil de mujer, piernas empieza con 5 kg y pasa a 8 después de 3 sesiones hechas
+const kg = date => MUJER && typeOf(date) === 'A' &&
+  Object.keys(st.days).filter(d => d < date && status(d) === 'full' && typeOf(d) === 'A').length >= 3 ? 8 : 5;
 
 function change(date, fn){
   const r = JSON.parse(JSON.stringify(rec(date)));
@@ -285,6 +310,7 @@ function merge(snap){
   if(changed || first) render();
 }
 (async () => {
+  if(MUJER) return;   // la nube guarda sólo el perfil de hombre; así nunca se mezclan
   try{
     if(!window.claude || !window.claude.use) return;
     const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
@@ -299,6 +325,7 @@ function merge(snap){
 let backupMsg = '';
 function restore(data){
   if(!data || typeof data.days !== 'object' || !data.plan || typeof data.plan.p !== 'object') throw new Error('formato');
+  if((data.perfil || 'hombre') !== PERFIL) throw new Error('perfil');
   Object.entries(data.days).forEach(([d,r]) => {
     if(/^\d{4}-\d\d-\d\d$/.test(d) && r && typeof r.u === 'number' && (!st.days[d] || r.u > st.days[d].u)) st.days[d] = r;
   });
@@ -360,16 +387,19 @@ function side({hip=[96,100], lean=0, near=[5,8], far, feet, bells=true, bellAng=
   const leg = f => [hip, knee(hip,f,1), f];
   const toe = f => [f[0]+12, f[1]+4+heel];
   const an = arm(near), af = arm(far);
-  Object.assign(PTS, {hand:[an[2], af[2]], hip:[hip], knee:[leg(feet[0])[1], leg(feet[1])[1]]});
+  Object.assign(PTS, {foot:[feet[0]], hand:[an[2], af[2]], hip:[hip], knee:[leg(feet[0])[1], leg(feet[1])[1]]});
   let s = floor + prop + arms3(af,'2') + legs3(leg(feet[1]), toe(feet[1]), '2');
   if(bells && !hold) s += bell(af[2],bellAng);
   s += limb(at(46),at(56,.5),4.5,4.5,'skin') + limb(at(2),at(38),9,12,'shirt') + limb(at(0),at(7),10,9.5,'short');
   if(MUS === 'chest') s += oval(at(35,6),5,9,lean);
   if(MUS === 'upperback') s += oval(at(35,-6),5,10,lean);
   if(MUS === 'core') s += oval(at(18,4),4.5,11,lean);
+  if(MUJER) s += limb(at(72,-10),at(56,-17),4.5,2.5,'hair');
   s += dot(hd,11,'skin') + dot([hd[0]+fw[0]*10.5,hd[1]+fw[1]*10.5+1],2.6,'skin')
     + `<path class="hair" transform="rotate(${lean} ${xy(hd)})" d="M${xy([hd[0]-11,hd[1]+3])}A11 11 0 0 1 ${xy([hd[0]+10,hd[1]-5])}Q${xy([hd[0]-3,hd[1]-5])} ${xy([hd[0]-11,hd[1]+3])}Z"/>`;
-  s += legs3(leg(feet[0]), toe(feet[0])) + arms3(an);
+  s += legs3(leg(feet[0]), toe(feet[0]));
+  if(MUS === 'glutes') s += oval(at(1,-5),6,7.5,lean);
+  s += arms3(an);
   if(hold) s += bell(hold(an[2]), 90);
   else if(bells) s += bell(an[2],bellAng);
   return s;
@@ -382,11 +412,14 @@ function front({hipY=100, L, R, feet=[[86,186],[114,186]], shrug=0, width=1, bel
     const e = polar(sh,a[0],30*k,dir); return [sh,e,polar(e,a[1],28*k,dir)]; };
   const l = arm(L,-1), r = arm(R,1);
   const leg = (f,dir) => { const h = [100+8*dir,hipY]; return [h, knee(h,f,dir), f]; };
-  Object.assign(PTS, {hand:center ? [mix(l[2],r[2],.5)] : [l[2], r[2]], hip:[[100,hipY]], knee:[]});
-  let s = floor + legs3(leg(feet[0],-1), [feet[0][0]-9,feet[0][1]+2]) + legs3(leg(feet[1],1), [feet[1][0]+9,feet[1][1]+2]);
+  Object.assign(PTS, {foot:[feet[1]], hand:center ? [mix(l[2],r[2],.5)] : [l[2], r[2]], hip:[[100,hipY]], knee:[]});
+  let s = floor;
+  if(MUJER) s += limb([91,neck[1]-20],[90,neck[1]],5,3.5,'hair') + limb([109,neck[1]-20],[110,neck[1]],5,3.5,'hair');
+  s += legs3(leg(feet[0],-1), [feet[0][0]-9,feet[0][1]+2]) + legs3(leg(feet[1],1), [feet[1][0]+9,feet[1][1]+2]);
   s += limb([100,neck[1]+2],[100,neck[1]-10],5,4.5,'skin');
   s += `<polygon class="shirt" stroke-width="9" stroke-linejoin="round" points="${[l[0], r[0], [100+9*width,hipY-6], [100-9*width,hipY-6]].map(xy).join(' ')}"/>`;
   s += limb([92,hipY-2],[108,hipY-2],8,8,'short');
+  if(MUS === 'glutes') s += oval([113,hipY+1],5,8,-15);
   if(MUS === 'chest') s += oval([100-8*width,neck[1]+13],7*width,5) + oval([100+8*width,neck[1]+13],7*width,5);
   if(MUS === 'upperback') s += oval([100-9*width,neck[1]+6-shrug*.7],7,4.5,20) + oval([100+9*width,neck[1]+6-shrug*.7],7,4.5,-20);
   if(MUS === 'core') s += oval([100,hipY-17],8*width,11);
@@ -396,6 +429,16 @@ function front({hipY=100, L, R, feet=[[86,186],[114,186]], shrug=0, width=1, bel
   if(center){ s += bell([(l[2][0]+r[2][0])/2, (l[2][1]+r[2][1])/2+4], 90); }
   else if(bells){ s += bell(l[2]) + bell(r[2]); }
   return s;
+}
+// acostada boca arriba, cabeza a la izquierda
+function lying(t){
+  const sh = [52,180], hip = [lerp(97,90,t), lerp(181,154,t)], f = [140,186], kn = knee(hip,f,1);
+  const ha = [hip[0]-1,hip[1]-13], arm = [sh, knee(sh,ha,-1,29), ha];
+  Object.assign(PTS, {hip:[hip], hand:[ha], knee:[kn], foot:[f]});
+  return floor + limb([31,184],[24,188],5,2.5,'hair') + dot([32,177],11,'skin')
+    + `<path class="hair" d="M32,188A11 11 0 0 1 28,167Q27,178 32,188Z"/>` + limb([40,179],sh,4.5,4.5,'skin')
+    + limb(sh,mix(sh,hip,.9),9,8.5,'shirt') + limb(mix(sh,hip,.92),hip,9,9.5,'short') + legs3([hip,kn,f],[152,189])
+    + oval([hip[0]+2,hip[1]+4],8,5.5) + bell([hip[0]+3,hip[1]-14]) + arms3(arm);
 }
 const arm2 = (a,b,t) => a.map((v,i) => lerp(v,b[i],t));
 const squat = (t,o) => side({hip:[lerp(98,78,t), lerp(100,136,t)], lean:lerp(0,36,t), feet:[[102,184],[96,184]], ...o});
@@ -430,6 +473,10 @@ const ANIM = {
     return side({near:[25,95], feet:n%2 ? [down,up] : [up,down]}); }, .5,.5,0,['Rodilla arriba','Cambia']),
   twist: A((t,n) => { const d = (n%2 ? -1 : 1)*t;
     return front({L:[8-d*45, -62-d*30, .9], R:[8+d*45, -62+d*30, .9], width:1-t*.45, center:true}); }, 1,1,.2,['Gira','Al centro']),
+  rdl: A(t => side({hip:[lerp(98,80,t), lerp(100,105,t)], lean:lerp(0,68,t), near:[lerp(4,-12,t), lerp(6,-10,t)], feet:[[102,184],[96,184]]}), 2.5,1.2,.2,['Baja','Sube']),
+  bridge: A(t => lying(t), 1,2,1,['Sube','Baja']),
+  kick: A(t => side({hip:[98,100], lean:12, near:[52,78], feet:[[lerp(100,48,t), lerp(184,164,t)],[100,184]], bells:false, prop:'<line class="prop" x1="166" y1="30" x2="166" y2="193"/>'}), 1,2,.6,['Atrás','Regresa']),
+  abduct: A(t => front({L:[42,-32], feet:[[90,186],[lerp(112,162,t), lerp(186,166,t)]], bells:false}), 1,2,.5,['Sube','Baja']),
   bike: A((t,n) => { const ang = t*Math.PI*2, c = [110,160], hip = [78,108];
     const foot = o => [c[0]+Math.cos(ang+o)*19, c[1]+Math.sin(ang+o)*19];
     const frame = '<circle class="bike" cx="154" cy="162" r="27"/><circle class="bike" cx="110" cy="160" r="7"/>' +
@@ -442,7 +489,7 @@ const ease = t => (1-Math.cos(t*Math.PI))/2;
 const INFO = {press:['chest','hand'], pressAlt:['chest','hand'], shoulder:['shoulder','hand'], lateral:['shoulder','hand'], front:['shoulder','hand'],
   fly:['upperback','hand'], shrug:['upperback'], retract:['upperback','hand'], curl:['biceps','hand'], hammer:['biceps','hand'], curl21:['biceps','hand'],
   conc:['biceps','hand'], triceps:['triceps','hand'], tricepsOne:['triceps','hand'], goblet:['legs','hip'], squat:['legs','hip'], sumo:['legs','hip'],
-  lungeBack:['legs','hip'], lunge:['legs','hip'], calf:['calves'], march:['core','knee'], twist:['core','hand'], bike:['legs']};
+  lungeBack:['legs','hip'], lunge:['legs','hip'], calf:['calves'], march:['core','knee'], rdl:['glutes','hand'], bridge:['glutes','hip'], kick:['glutes','foot'], abduct:['glutes','foot'], twist:['core','hand'], bike:['legs']};
 function draw(name,t,n){ MUS = INFO[name][0]; return ANIM[name].draw(t,n); }
 const trails = {};
 function trail(name,n,back){
@@ -492,7 +539,7 @@ const stage = name => `<div class="stage" data-anim="${name}"><svg viewBox="0 -2
 /* ---------- vistas ---------- */
 let view = 'hoy', sel = today(), month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), grp = 'Todos';
 const $ = id => document.getElementById(id);
-const repsText = e => /^\d+$/.test(e.r) ? e.r + ' repeticiones' : e.r;
+const repsText = e => (/^\d+$/.test(e.r) ? e.r + ' repeticiones' : e.r) + (e.m ? ' · ' + e.m : '');
 
 function list(date){
   const r = rec(date), editable = date <= today();
@@ -504,7 +551,7 @@ function list(date){
   const ids = idsFor(date);
   const group = (title, f) => { const g = ids.filter(f); return g.length ? `<div class="card"><h3>${title}</h3>${g.map(row).join('')}</div>` : ''; };
   return group('Calentamiento', i => i === 'bici')
-    + group('Fuerza ' + typeOf(date) + ' · 3 vueltas', i => i !== 'bici');
+    + group(NOMBRE[typeOf(date)] + ' · 3 vueltas', i => i !== 'bici');
 }
 
 function actions(date){
@@ -517,6 +564,9 @@ function actions(date){
   </div>`;
 }
 
+const perfiles = () => `<div class="pair perfil" role="group" aria-label="Perfil">${[['hombre','Hombre'],['mujer','Mujer']].map(([p,n]) =>
+  `<button class="btn ${p===PERFIL?'on':''}" data-perfil="${p}" aria-pressed="${p===PERFIL}">${n}</button>`).join('')}</div>`;
+
 function viewHoy(){
   const d = parse(sel), rest = !isWork(d), monday = addDays(d, -wIdx(d));
   const week = DAYS.map((day,i) => {
@@ -525,10 +575,10 @@ function viewHoy(){
   }).join('');
   const head_ = `<div class="week">${week}</div>`;
   const when = (sel === today() ? 'Hoy, ' : '') + longDate(sel);
-  if(rest && !status(sel)) return `<div class="hero tA"><p class="muted">${when}</p><h1>Descanso</h1><p class="muted">La rutina es de lunes a viernes. Si quieres entrenar hoy, se usa la del lunes.</p></div>${head_}<div class="tA">${actions(sel)}${list(sel)}</div>`;
+  if(rest && !status(sel)) return `${perfiles()}<div class="hero tA"><p class="muted">${when}</p><h1>Descanso</h1><p class="muted">La rutina es de lunes a viernes. Si quieres entrenar hoy, se usa la del lunes.</p></div>${head_}<div class="tA">${actions(sel)}${list(sel)}</div>`;
   const t = typeOf(sel), ids = idsFor(sel), n = ids.filter(i => rec(sel).c && rec(sel).c[i]).length;
-  const msg = rec(sel).d ? 'Rutina hecha' : sel < today() ? (n ? `A medias: ${n} de ${ids.length}` : 'No la hiciste') : `${n} de ${ids.length} listos · mancuernas de 5 kg`;
-  return `<div class="t${t}"><div class="hero"><p class="muted">${when}</p><h1>Fuerza ${t}</h1><p class="muted">${msg}</p></div>${head_}${actions(sel)}${list(sel)}</div>`;
+  const msg = rec(sel).d ? 'Rutina hecha' : sel < today() ? (n ? `A medias: ${n} de ${ids.length}` : 'No la hiciste') : `${n} de ${ids.length} listos · mancuernas de ${kg(sel)} kg`;
+  return `${perfiles()}<div class="t${t}"><div class="hero"><p class="muted">${when}</p><h1>${NOMBRE[t]}</h1><p class="muted">${msg}</p></div>${head_}${actions(sel)}${list(sel)}</div>`;
 }
 
 // primer día con algo registrado; antes de eso no se cuenta nada como faltado
@@ -558,10 +608,10 @@ function viewCal(){
   const t = typeOf(sel);
   return `<div class="monthbar"><button class="btn" data-month="-1" aria-label="Mes anterior">‹</button><h2>${MONTHS[m]} ${y}</h2><button class="btn" data-month="1" aria-label="Mes siguiente">›</button></div>
     <div class="cal">${cells}</div>
-    <div class="legend"><span class="tA"><i></i>Fuerza A</span><span class="tB"><i></i>Fuerza B</span><span>Línea punteada: a medias</span></div>
+    <div class="legend"><span class="tA"><i></i>${NOMBRE.A}</span><span class="tB"><i></i>${NOMBRE.B}</span><span>Línea punteada: a medias</span></div>
     <div class="stats"><div><b>${done}<span class="muted small"> de ${work}</span></b>rutinas en el mes</div><div><b>${streak}</b>${streak===1?'día':'días'} de racha</div></div>
     <div class="t${t}" style="margin-top:18px"><h2>${longDate(sel).replace(/^./, c => c.toUpperCase())}</h2>
-    <p class="muted" style="margin-bottom:10px">${!isWork(parse(sel)) && !status(sel) ? 'Día de descanso' : 'Fuerza ' + t}</p>${actions(sel)}${list(sel)}</div>
+    <p class="muted" style="margin-bottom:10px">${!isWork(parse(sel)) && !status(sel) ? 'Día de descanso' : NOMBRE[t]}</p>${actions(sel)}${list(sel)}</div>
     <div class="card"><h3>Respaldo</h3>
       <p class="pad muted small">Tu avance se guarda solo en este celular. Guarda una copia de vez en cuando.</p>
       <div class="pair" style="padding-bottom:12px"><button class="btn" data-export>Guardar copia</button>
@@ -623,7 +673,7 @@ function viewPro(){
 }
 
 function viewCat(){
-  const groups = ['Todos','Pecho','Hombros','Espalda','Brazos','Piernas','Core'];
+  const groups = MUJER ? ['Todos','Glúteos','Piernas','Brazos','Hombros','Espalda','Pecho','Core'] : ['Todos','Pecho','Hombros','Espalda','Brazos','Piernas','Core'];
   const items = CAT.filter(c => grp === 'Todos' || c.g === grp).map(c => `<div class="row" style="display:block">
       <button class="open" data-info="${c.id}" style="width:100%">${thumb(c.anim)}<span><span class="nm">${c.name}</span><span class="muted small">${repsText(c)} · ${c.g}</span></span></button>
       <div class="days">${DAYS.map(d => { const on = planFor(d.k).includes(c.id); return `<button class="btn ${on?'on':''}" data-tog="${d.k}|${c.id}" aria-pressed="${on}">${d.s}</button>`; }).join('')}</div>
@@ -657,7 +707,7 @@ function buildSteps(date){
   if(ids.includes('bici')) steps.push({id:'bici', anim:BICI.anim, name:BICI.name, note:BICI.note, secs:900, label:'Calentamiento'});
   const main = ids.filter(id => id !== 'bici');
   for(let r=1;r<=3;r++) main.forEach((id,i) => { const e = ex(id);
-    steps.push({id, anim:e.anim, name:e.name, note:e.note, reps:e.r, secs:e.r.includes('segundos')?parseInt(e.r):0, label:`Vuelta ${r} de 3 · ${i+1} de ${main.length}`, rest:45}); });
+    steps.push({id, anim:e.anim, name:e.name, note:(!e.m ? '' : e.m === 'sin peso' ? 'Sin peso. ' : `${e.m} de ${kg(date)} kg. `) + e.note, reps:e.r, secs:e.r.includes('segundos')?parseInt(e.r):0, label:`Vuelta ${r} de 3 · ${i+1} de ${main.length}`, rest:45}); });
   if(steps.length) steps[steps.length-1].rest = 0;
   return steps;
 }
@@ -776,6 +826,12 @@ document.addEventListener('click', ev => {
   if('start' in d || 'timer' in d || 'next' in d || 'go' in d){
     try{ audio = audio || new AudioContext(); audio.resume(); }catch(e){}
   }
+  if(d.perfil){
+    if(d.perfil === PERFIL) return;
+    try{ localStorage.setItem(PERFIL_KEY, d.perfil); }catch(e){}
+    location.reload();   // recarga para que cada perfil arranque sólo con sus datos
+    return;
+  }
   if(d.view){ view = d.view; if(view === 'hoy') sel = today(); render(); $('main').scrollTop = 0; }
   else if(d.date){ sel = d.date; render(); }
   else if(d.cal){ sel = d.cal; render(); }
@@ -822,8 +878,8 @@ requestAnimationFrame(tick);
 document.addEventListener('click', ev => {
   if(ev.target.closest('[data-export]')){
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(st)], {type:'application/json'}));
-    a.download = 'rutina-' + today() + '.json';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({...st, perfil:PERFIL})], {type:'application/json'}));
+    a.download = (MUJER ? 'rutina-mujer-' : 'rutina-') + today() + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
@@ -836,7 +892,7 @@ $('backup-file').addEventListener('change', async ev => {
     restore(JSON.parse(await file.text()));
     backupMsg = 'Copia restaurada.';
   }catch(e){
-    backupMsg = 'Ese archivo no es una copia de la rutina. Elige un archivo rutina-fecha.json.';
+    backupMsg = e.message === 'perfil' ? 'Esa copia es del otro perfil. Cambia de perfil en Rutina y vuelve a intentarlo.' : 'Ese archivo no es una copia de la rutina. Elige un archivo rutina-fecha.json.';
   }
   ev.target.value = '';
   render();
